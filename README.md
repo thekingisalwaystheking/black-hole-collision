@@ -1,8 +1,11 @@
-# Black Hole Collision
+# Gargantua
 
-Twin planets spiral into a black hole, collide, and reform — real-time WebGL.
+A spinning (Kerr) black hole rendered live in the browser: every pixel is a
+light ray traced through curved spacetime on the GPU.
 
-Live on GitHub Pages: https://thekingisalwaystheking.github.io/black-hole-collision/
+Based on the MIT-licensed
+[DablewCodes/interstellar-gargantua](https://github.com/DablewCodes/interstellar-gargantua)
+by Wajahat Ali (see LICENSE), with our own upgrades on top.
 
-Static site, no build step. Open `index.html` or serve the folder. Drag to orbit, scroll to zoom.
-
+Credits: sky image NASA/Goddard SVS Deep Star Maps 2020 (Gaia DR2: ESA/Gaia/DPAC);
+sound is a NASA black-hole sonification.
