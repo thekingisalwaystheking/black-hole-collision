@@ -1,183 +1,111 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Black Hole Collision</title>
-<style>
- html,body{margin:0;height:100%;background:#000;overflow:hidden}
- canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
- .hud{position:fixed;left:22px;right:22px;bottom:18px;display:flex;justify-content:space-between;
-  font:11px/1.5 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.18em;color:rgba(255,240,220,.5);
-  text-transform:uppercase;pointer-events:none}
-</style>
-<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
-</head><body>
-<canvas id="c"></canvas>
-<div class="hud"><span>Gargantua</span><span>drag to orbit</span></div>
-<script type="module">
-import * as THREE from 'three';
-const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-const scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.1,500);
-function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+<title>Gargantua</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+const cv=document.getElementById('c');
+const gl=cv.getContext('webgl',{antialias:false});
+let W,H;
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+ cv.width=W*d;cv.height=H*d;gl.viewport(0,0,cv.width,cv.height);}
 addEventListener('resize',resize);resize();
+let mx=0,my=0,tx=0,ty=0;
+addEventListener('pointermove',e=>{tx=e.clientX/W-0.5;ty=e.clientY/H-0.5;});
 
-/* starfield */
-{const n=4000,pos=new Float32Array(n*3);
- for(let i=0;i<n;i++){const r=120+Math.random()*160,th=Math.random()*7,ph=Math.acos(2*Math.random()-1);
-  pos.set([r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph),r*Math.sin(ph)*Math.sin(th)],i*3);}
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));
- scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xcdd6ff,size:0.7,sizeAttenuation:true,transparent:true,opacity:0.8})));}
+const vs=`attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
+const fs=`
+precision highp float;
+uniform vec2 uRes; uniform float uTime; uniform vec2 uMouse;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=0.5;for(int i=0;i<5;i++){v+=a*noise(p);p*=2.03;a*=0.5;}return v;}
 
-/* ---- Gargantua: black sphere, photon ring, lensed halo, accretion disk ---- */
-const hole=new THREE.Group();scene.add(hole);
-hole.add(new THREE.Mesh(new THREE.SphereGeometry(2.2,64,64),new THREE.MeshBasicMaterial({color:0x000000})));
-
-const diskUniforms={uTime:{value:0}};
-const diskMat=new THREE.ShaderMaterial({uniforms:diskUniforms,transparent:true,side:THREE.DoubleSide,
- depthWrite:false,blending:THREE.AdditiveBlending,
- vertexShader:`varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`
-  uniform float uTime;varying vec3 vP;
-  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-  void main(){
-   float r=length(vP.xy); float ang=atan(vP.y,vP.x);
-   float spin=uTime*2.6/(r*0.55);                       // inner disk orbits faster
-   float streaks=noise(vec2(ang*4.0+spin*3.0, r*4.5));
-   streaks=0.45+0.55*streaks;
-   float doppler=0.55+0.75*smoothstep(-1.,1.,cos(ang+0.6)); // one side brighter (relativistic beaming)
-   vec3 hot=vec3(1.0,0.96,0.88), mid=vec3(1.0,0.72,0.38), cold=vec3(0.55,0.28,0.10);
-   vec3 col=mix(hot,mid,smoothstep(2.6,5.0,r));
-   col=mix(col,cold,smoothstep(5.5,10.5,r));
-   float alpha=smoothstep(2.55,3.1,r)*smoothstep(10.5,7.5,r);
-   gl_FragColor=vec4(col*streaks*doppler*1.9, alpha*0.92);
-  }`});
-const disk=new THREE.Mesh(new THREE.RingGeometry(2.55,10.5,256,1),diskMat);
-disk.rotation.x=-Math.PI/2+0.16; hole.add(disk);
-
-/* gravitationally lensed image of the disk: bright arcs above & below the shadow */
-function lensArc(flip){
-  const m=new THREE.Mesh(new THREE.TorusGeometry(2.85,0.34,24,160,Math.PI),
-    new THREE.ShaderMaterial({uniforms:diskUniforms,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-     vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-     fragmentShader:`uniform float uTime;varying vec2 vUv;
-      void main(){float fade=sin(vUv.x*3.14159);
-       float streak=0.75+0.25*sin(vUv.x*140.0-uTime*6.0);
-       vec3 col=mix(vec3(1.0,0.62,0.28),vec3(1.0,0.94,0.82),fade);
-       gl_FragColor=vec4(col*streak*1.6, fade*0.85);}`}));
-  m.rotation.z=flip?Math.PI:0; m.scale.y=1.18; return m;
+vec3 diskColor(float r,float ang,float doppler){
+  float spin=uTime*1.4/(r*r+0.08);
+  float streak=fbm(vec2(ang*3.0+spin*2.2, r*14.0));
+  streak=0.35+0.85*streak;
+  vec3 hot=vec3(1.0,0.97,0.90), mid=vec3(1.0,0.74,0.40), cold=vec3(0.45,0.20,0.06);
+  vec3 col=mix(hot,mid,smoothstep(0.34,0.62,r));
+  col=mix(col,cold,smoothstep(0.65,1.25,r));
+  return col*streak*doppler;
 }
-hole.add(lensArc(false),lensArc(true));
-/* photon ring */
-const photon=new THREE.Mesh(new THREE.TorusGeometry(2.34,0.045,16,200),
- new THREE.MeshBasicMaterial({color:0xfff3da,transparent:true,opacity:0.95,blending:THREE.AdditiveBlending,depthWrite:false}));
-hole.add(photon);
-/* glow */
-const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
- const g=x.createRadialGradient(128,128,0,128,128,128);
- g.addColorStop(0,'rgba(255,190,110,0.55)');g.addColorStop(0.4,'rgba(255,140,60,0.18)');g.addColorStop(1,'rgba(0,0,0,0)');
- x.fillStyle=g;x.fillRect(0,0,256,256);return new THREE.CanvasTexture(c);})();
-const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
-glow.scale.setScalar(30);hole.add(glow);
+void main(){
+  vec2 uv=(gl_FragCoord.xy*2.0-uRes)/min(uRes.x,uRes.y);
+  uv+=uMouse*0.05;
+  float t=uTime;
+  vec3 col=vec3(0.0);
 
-/* ---- two planets, Doomsday-style collision, looping ---- */
-function planetTexture(base,lands,ice){
- const c=document.createElement('canvas');c.width=1024;c.height=512;const x=c.getContext('2d');
- const g=x.createLinearGradient(0,0,0,512);
- g.addColorStop(0,ice);g.addColorStop(0.16,base);g.addColorStop(0.84,base);g.addColorStop(1,ice);
- x.fillStyle=g;x.fillRect(0,0,1024,512);
- for(let i=0;i<5200;i++){const px=Math.random()*1024,py=55+Math.random()*402,r=3+Math.random()*40;
-  x.fillStyle=lands[(Math.random()*lands.length)|0];x.globalAlpha=0.10+Math.random()*0.45;
-  x.beginPath();x.ellipse(px,py,r,r*(0.3+Math.random()*0.6),Math.random()*3,0,7);x.fill();}
- x.globalAlpha=0.20;x.fillStyle='#fff';
- for(let i=0;i<500;i++){const px=Math.random()*1024,py=Math.random()*512,r=8+Math.random()*55;
-  x.beginPath();x.ellipse(px,py,r,r*0.2,0,0,7);x.fill();}
- x.globalAlpha=1;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+  /* starfield, slightly lensed around the shadow */
+  float r0=length(uv);
+  vec2 lensed=uv*(1.0+0.10/(r0*r0+0.12));
+  vec2 sg=floor(lensed*90.0);
+  float star=step(0.997,hash(sg))* (0.4+0.6*hash(sg+7.0));
+  col+=vec3(0.85,0.90,1.0)*star*smoothstep(0.30,0.55,r0);
+
+  /* tilt the disk plane like Gargantua in Interstellar */
+  float tilt=0.16+uMouse.y*0.10;
+  float ct=cos(tilt),st=sin(tilt);
+  vec2 q=mat2(ct,-st,st,ct)*uv;
+  float shadowR=0.315;
+
+  /* accretion disk: thin plane, inner edge just outside the shadow */
+  float diskR=length(vec2(q.x,q.y*3.4));            // foreshortened plane
+  float ang=atan(q.y*3.4,q.x);
+  float doppler=0.45+1.05*smoothstep(-1.0,1.0,-q.x*1.4); // approaching side brighter
+  float diskBand=smoothstep(shadowR*0.98,shadowR*1.18,diskR)
+               *smoothstep(1.30,0.78,diskR)
+               *smoothstep(0.16,0.015,abs(q.y)*(0.55+diskR));
+  vec3 disk=diskColor(diskR,ang,doppler)*diskBand*2.1;
+  /* disk in front of the shadow stays visible; behind it is occluded below */
+  float inFront=step(q.y,0.0);
+  col+=disk*max(inFront, smoothstep(shadowR,shadowR*1.25,r0));
+
+  /* gravitationally lensed disk image: bright arcs over the top and under
+     the bottom of the shadow, hugging the photon ring */
+  float ringR=0.385;
+  float arcTop=exp(-pow((r0-ringR)*16.0,2.0))*smoothstep(-0.05,0.30,uv.y);
+  float arcBot=exp(-pow((r0-ringR*1.02)*15.0,2.0))*smoothstep(0.05,-0.30,uv.y);
+  float arcAng=atan(uv.y,uv.x);
+  float arcDoppler=0.5+0.9*smoothstep(-1.0,1.0,-uv.x*1.6);
+  vec3 arcCol=diskColor(ringR,arcAng,arcDoppler);
+  col+=arcCol*(arcTop*1.5+arcBot*1.25);
+
+  /* photon ring: razor-thin bright circle at the shadow edge */
+  float photon=exp(-pow((r0-shadowR*1.045)*90.0,2.0));
+  col+=vec3(1.0,0.93,0.80)*photon*1.8;
+
+  /* the shadow itself: pure black */
+  col*=smoothstep(shadowR*0.985,shadowR*1.01,r0);
+  /* re-add front disk + lower arc over the shadow's lower edge */
+  col+=disk*inFront*smoothstep(shadowR*1.3,shadowR*0.9,r0)*0.9;
+
+  /* warm glow + gentle vignette + filmic curve */
+  col+=vec3(1.0,0.62,0.30)*0.10*exp(-r0*2.2);
+  col=col/(col+0.55)*1.35;
+  col*=1.0-0.35*pow(length(uv*0.62),2.0);
+  gl_FragColor=vec4(col,1.0);
+}`;
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));return s;}
+const prog=gl.createProgram();
+gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));
+gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));
+gl.linkProgram(prog);gl.useProgram(prog);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const uRes=gl.getUniformLocation(prog,'uRes'),uTime=gl.getUniformLocation(prog,'uTime'),uMouse=gl.getUniformLocation(prog,'uMouse');
+function frame(now){
+  requestAnimationFrame(frame);
+  mx+=(tx-mx)*0.04;my+=(ty-my)*0.04;
+  gl.uniform2f(uRes,cv.width,cv.height);
+  gl.uniform1f(uTime,now/1000);
+  gl.uniform2f(uMouse,mx,my);
+  gl.drawArrays(gl.TRIANGLES,0,3);
 }
-function makePlanet(tex,radius,atmo){
- const m=new THREE.Mesh(new THREE.SphereGeometry(radius,72,72),
-  new THREE.MeshStandardMaterial({map:tex,roughness:0.9,metalness:0.02}));
- const a=new THREE.Mesh(new THREE.SphereGeometry(radius*1.08,72,72),
-  new THREE.ShaderMaterial({transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.BackSide,
-   uniforms:{uC:{value:new THREE.Color(atmo)}},
-   vertexShader:`varying vec3 vN;void main(){vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`uniform vec3 uC;varying vec3 vN;
-    void main(){float i=pow(0.72-dot(vN,vec3(0,0,1.)),2.6);gl_FragColor=vec4(uC,1.)*i*1.6;}`}));
- m.add(a);return m;
-}
-const planetA=makePlanet(planetTexture('#123f7d',['#2e7d4f','#b8a878','#1c5c38','#6d7a4a'],'#eaf6ff'),1.7,0x3d8bff);
-const planetB=makePlanet(planetTexture('#6e2410',['#c25a1e','#451708','#e0954a','#2e0f05'],'#ffd9b0'),1.35,0xff7a3c);
-scene.add(planetA,planetB);
-scene.add(new THREE.AmbientLight(0x223355,1.1));
-const sun=new THREE.DirectionalLight(0xfff1da,3.4);sun.position.set(20,9,14);scene.add(sun);
-const diskLight=new THREE.PointLight(0xff9a4d,900,80,1.9);scene.add(diskLight);
-const flash=new THREE.PointLight(0xffd9a8,0,90,1.7);scene.add(flash);
-
-/* debris */
-const DN=3200,dPos=new Float32Array(DN*3),dVel=new Float32Array(DN*3);
-const dGeo=new THREE.BufferGeometry();dGeo.setAttribute('position',new THREE.BufferAttribute(dPos,3));
-const debris=new THREE.Points(dGeo,new THREE.PointsMaterial({color:0xffc088,size:0.13,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
-scene.add(debris);
-function seedDebris(o){for(let i=0;i<DN;i++){dPos.set([o.x,o.y,o.z],i*3);
- const th=Math.random()*7,ph=Math.acos(2*Math.random()-1),sp=1.5+Math.pow(Math.random(),2)*9;
- dVel.set([sp*Math.sin(ph)*Math.cos(th),sp*Math.cos(ph)*0.5,sp*Math.sin(ph)*Math.sin(th)],i*3);}
- dGeo.attributes.position.needsUpdate=true;}
-
-/* orbit controls (drag + wheel) */
-let theta=0.35,phi=1.18,dist=34,tTheta=theta,tPhi=phi,tDist=dist,drag=false,px=0,py=0;
-addEventListener('pointerdown',e=>{drag=true;px=e.clientX;py=e.clientY;});
-addEventListener('pointermove',e=>{if(!drag)return;
- tTheta-=(e.clientX-px)*0.005;tPhi=THREE.MathUtils.clamp(tPhi-(e.clientY-py)*0.005,0.35,1.5);px=e.clientX;py=e.clientY;});
-addEventListener('pointerup',()=>drag=false);
-addEventListener('wheel',e=>{tDist=THREE.MathUtils.clamp(tDist+e.deltaY*0.03,16,60);},{passive:true});
-
-const clock=new THREE.Clock();let ct=0,exploded=false;
-function animate(){
- requestAnimationFrame(animate);
- const dt=Math.min(clock.getDelta(),0.05),t=clock.elapsedTime;
- diskUniforms.uTime.value=t;
- if(!drag)tTheta+=dt*0.02;
- theta+=(tTheta-theta)*0.06;phi+=(tPhi-phi)*0.06;dist+=(tDist-dist)*0.06;
- camera.position.set(dist*Math.sin(phi)*Math.sin(theta),dist*Math.cos(phi),dist*Math.sin(phi)*Math.cos(theta));
- camera.lookAt(0,0,0);
- hole.rotation.y=Math.sin(t*0.05)*0.08;
-
- /* 18s loop: spiral in around the hole, collide, debris, reform */
- ct=(ct+dt)%18;
- if(ct<10){
-   const k=Math.pow(ct/10,2.2), ang=0.6+ct*(0.5+k*1.35);
-   const rA=THREE.MathUtils.lerp(16,4.6,k), rB=THREE.MathUtils.lerp(18,4.9,k);
-   planetA.position.set(Math.cos(ang)*rA,2.6+Math.sin(ct*0.6)*(1-k)*2,Math.sin(ang)*rA);
-   planetB.position.set(Math.cos(ang+Math.PI)*rB,3.1+Math.cos(ct*0.55)*(1-k)*2,Math.sin(ang+Math.PI)*rB);
-   planetA.visible=planetB.visible=true;
-   planetA.scale.setScalar(1);planetB.scale.setScalar(1);
-   debris.material.opacity=Math.max(0,debris.material.opacity-dt);
-   flash.intensity=Math.max(0,flash.intensity-dt*1600);
-   exploded=false;
- }else if(ct<14.5){
-   if(!exploded){exploded=true;
-     const mid=planetA.position.clone().add(planetB.position).multiplyScalar(0.5);
-     seedDebris(mid);flash.position.copy(mid);flash.intensity=2600;
-     planetA.visible=planetB.visible=false;debris.material.opacity=1;}
-   for(let i=0;i<DN;i++){const j=i*3;
-     const x=dPos[j],y=dPos[j+1],z=dPos[j+2],d2=x*x+y*y+z*z+5,pull=30/d2;
-     dVel[j]-=x*pull*dt;dVel[j+1]-=y*pull*dt;dVel[j+2]-=z*pull*dt;
-     dPos[j]+=dVel[j]*dt;dPos[j+1]+=dVel[j+1]*dt;dPos[j+2]+=dVel[j+2]*dt;}
-   dGeo.attributes.position.needsUpdate=true;
-   debris.material.opacity=Math.max(0,1-(ct-10)/4.5);
-   flash.intensity=Math.max(0,flash.intensity-dt*1300);
- }else{
-   const k=(ct-14.5)/3.5;
-   planetA.visible=planetB.visible=true;
-   planetA.scale.setScalar(0.15+0.85*k);planetB.scale.setScalar(0.15+0.85*k);
-   planetA.position.set(Math.cos(0.6)*16,2.6,Math.sin(0.6)*16);
-   planetB.position.set(Math.cos(0.6+Math.PI)*18,3.1,Math.sin(0.6+Math.PI)*18);
-   debris.material.opacity=0;
- }
- planetA.rotation.y+=dt*0.22;planetB.rotation.y-=dt*0.3;
- renderer.render(scene,camera);
-}
-animate();
+requestAnimationFrame(frame);
 </script></body></html>
