@@ -624,7 +624,7 @@ function choose(trip) {
   if (ui.start.hidden) return;
   ui.start.hidden = true; ui.mute.hidden = false;
   startSound();
-  if (trip) startTrip(); else placeAt(R_START);
+  if (trip) startTrip(); else placeAt(innerWidth<innerHeight?150:R_START);
   syncUI();
 }
 // Esc, from either mode: back to the start screen to choose again (the sound keeps playing)
@@ -1175,7 +1175,7 @@ function frame(now) {
   const tanY = Math.tan(state.fovY / 2), tanX = tanY * w / h;
   const key = [...state.pos, ...state.vel, state.yaw, state.pitch, state.spin, w, h].join();
   const cam = cameraFrame();
-  if(canvas.clientWidth<canvas.clientHeight&&!state.cine&&!state.fall)state.fovY=Math.min(1.65,45*Math.PI/180*(canvas.clientHeight/canvas.clientWidth)*0.72);
+  if(canvas.clientWidth<canvas.clientHeight&&!state.cine&&!state.fall)state.fovY=Math.min(2.0,45*Math.PI/180*(canvas.clientHeight/canvas.clientWidth)*0.85);
   window.__gargCam={pos:[...state.pos],yaw:state.yaw,pitch:state.pitch,fovY:state.fovY,axes:lookAxes()};
   shadeCam = { cam, tan: [tanX, tanY] };
 

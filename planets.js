@@ -26,9 +26,9 @@ function makePlanet(base,land,cloud,seed){
 }
 /* world units = M (same as camera). Orbit radii far outside the disk. */
 const PLANETS=[
- {img:makePlanet(['#3d7bd6','#0b2a5e'],'#2e7d4f','#ffffff',12345),period:365.25,phase:0.7,orbit:210,radius:6, incl:0.10},
- {img:makePlanet(['#d98a4a','#6e2f10'],'#a85a28','#ffd9b0',777),  period:686.98,phase:2.4,orbit:300,radius:5,incl:-0.06},
- {img:makePlanet(['#e8d3ae','#9a7a4e'],'#c4a06a','#fff4e0',4242), period:4332.6,phase:4.1,orbit:400,radius:11, incl:0.16},
+ {img:makePlanet(['#3d7bd6','#0b2a5e'],'#2e7d4f','#ffffff',12345),period:365.25,phase:2.768,orbit:210,radius:6, incl:0.10},
+ {img:makePlanet(['#d98a4a','#6e2f10'],'#a85a28','#ffd9b0',777),  period:686.98,phase:1.691,orbit:300,radius:5,incl:-0.06},
+ {img:makePlanet(['#e8d3ae','#9a7a4e'],'#c4a06a','#fff4e0',4242), period:4332.6,phase:3.425,orbit:400,radius:11, incl:0.16},
 ];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function project(cam,P){
