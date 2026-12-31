@@ -1,73 +1,183 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Black Hole Collision</title>
-<meta name="description" content="Two interactive WebGL worlds: rotating resonance waves with generative sound, and a black hole planet collision.">
-<link rel="stylesheet" href="styles.css">
-<script type="importmap">
-{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
-</script>
-</head>
-<body>
-<canvas id="scene"></canvas>
-<div class="vignette"></div>
+<style>
+ html,body{margin:0;height:100%;background:#000;overflow:hidden}
+ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
+ .hud{position:fixed;left:22px;right:22px;bottom:18px;display:flex;justify-content:space-between;
+  font:11px/1.5 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.18em;color:rgba(255,240,220,.5);
+  text-transform:uppercase;pointer-events:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div class="hud"><span>Gargantua</span><span>drag to orbit</span></div>
+<script type="module">
+import * as THREE from 'three';
+const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.1,500);
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
 
-<header>
-  <div class="brand"><span class="orb"></span> RESONANCE <em>×</em> COLLISION</div>
-  <nav>
-    <button id="tab-waves" class="tab active">01 · Resonance Waves</button>
-    <button id="tab-collision" class="tab">02 · Black Hole Collision</button>
-    <button id="tab-living" class="tab">03 · Living Form</button>
-  </nav>
-</header>
+/* starfield */
+{const n=4000,pos=new Float32Array(n*3);
+ for(let i=0;i<n;i++){const r=120+Math.random()*160,th=Math.random()*7,ph=Math.acos(2*Math.random()-1);
+  pos.set([r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph),r*Math.sin(ph)*Math.sin(th)],i*3);}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xcdd6ff,size:0.7,sizeAttenuation:true,transparent:true,opacity:0.8})));}
 
-<section class="panel" id="panel-waves">
-  <p class="kicker">Interactive audiovisual field</p>
-  <h1>Waves that<br>sing back.</h1>
-  <p class="sub">Drag to rotate the field. Move your pointer through it and the grid bends, ripples and answers with generative tones.</p>
-  <div class="controls">
-    <button id="audioBtn" class="primary">▶ Start sound</button>
-    <label>Flow <input id="flow" type="range" min="0" max="100" value="45"></label>
-    <label>Height <input id="height" type="range" min="0" max="100" value="55"></label>
-  </div>
-  <p class="hint">Drag to orbit · Scroll to zoom · Touch works too</p>
-</section>
+/* ---- Gargantua: black sphere, photon ring, lensed halo, accretion disk ---- */
+const hole=new THREE.Group();scene.add(hole);
+hole.add(new THREE.Mesh(new THREE.SphereGeometry(2.2,64,64),new THREE.MeshBasicMaterial({color:0x000000})));
 
-<section class="panel hidden" id="panel-collision">
-  <p class="kicker">Deep-space event · looping</p>
-  <h1>Two worlds.<br>One gravity.</h1>
-  <p class="sub">Twin planets spiral into a black hole, collide in a burst of debris, and are pulled back together by gravity. Drag to fly around the event.</p>
-  <div class="controls">
-    <button id="replayBtn" class="primary">↻ Replay collision</button>
-    <label>Speed <input id="speed" type="range" min="20" max="220" value="100"></label>
-  </div>
-  <p class="hint">Drag to orbit · Scroll to zoom · Real-time WebGL</p>
-</section>
+const diskUniforms={uTime:{value:0}};
+const diskMat=new THREE.ShaderMaterial({uniforms:diskUniforms,transparent:true,side:THREE.DoubleSide,
+ depthWrite:false,blending:THREE.AdditiveBlending,
+ vertexShader:`varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`
+  uniform float uTime;varying vec3 vP;
+  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+  void main(){
+   float r=length(vP.xy); float ang=atan(vP.y,vP.x);
+   float spin=uTime*2.6/(r*0.55);                       // inner disk orbits faster
+   float streaks=noise(vec2(ang*4.0+spin*3.0, r*4.5));
+   streaks=0.45+0.55*streaks;
+   float doppler=0.55+0.75*smoothstep(-1.,1.,cos(ang+0.6)); // one side brighter (relativistic beaming)
+   vec3 hot=vec3(1.0,0.96,0.88), mid=vec3(1.0,0.72,0.38), cold=vec3(0.55,0.28,0.10);
+   vec3 col=mix(hot,mid,smoothstep(2.6,5.0,r));
+   col=mix(col,cold,smoothstep(5.5,10.5,r));
+   float alpha=smoothstep(2.55,3.1,r)*smoothstep(10.5,7.5,r);
+   gl_FragColor=vec4(col*streaks*doppler*1.9, alpha*0.92);
+  }`});
+const disk=new THREE.Mesh(new THREE.RingGeometry(2.55,10.5,256,1),diskMat);
+disk.rotation.x=-Math.PI/2+0.16; hole.add(disk);
 
-<section class="panel hidden" id="panel-living">
-  <p class="kicker">Never the same twice</p>
-  <h1>It changes<br>itself.</h1>
-  <p class="sub">A living particle form that morphs every few seconds — horse into cat, cat into butterfly — while a single beam of light bends a little more each day. Come back tomorrow: it will not look like today. No updates, no pushes. Time itself is the code.</p>
-  <div class="controls">
-    <button id="morphBtn" class="primary">✦ Morph now</button>
-  </div>
-  <p class="hint" id="livingStats">Drag to orbit · Scroll to zoom</p>
-</section>
+/* gravitationally lensed image of the disk: bright arcs above & below the shadow */
+function lensArc(flip){
+  const m=new THREE.Mesh(new THREE.TorusGeometry(2.85,0.34,24,160,Math.PI),
+    new THREE.ShaderMaterial({uniforms:diskUniforms,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+     vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+     fragmentShader:`uniform float uTime;varying vec2 vUv;
+      void main(){float fade=sin(vUv.x*3.14159);
+       float streak=0.75+0.25*sin(vUv.x*140.0-uTime*6.0);
+       vec3 col=mix(vec3(1.0,0.62,0.28),vec3(1.0,0.94,0.82),fade);
+       gl_FragColor=vec4(col*streak*1.6, fade*0.85);}`}));
+  m.rotation.z=flip?Math.PI:0; m.scale.y=1.18; return m;
+}
+hole.add(lensArc(false),lensArc(true));
+/* photon ring */
+const photon=new THREE.Mesh(new THREE.TorusGeometry(2.34,0.045,16,200),
+ new THREE.MeshBasicMaterial({color:0xfff3da,transparent:true,opacity:0.95,blending:THREE.AdditiveBlending,depthWrite:false}));
+hole.add(photon);
+/* glow */
+const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+ const g=x.createRadialGradient(128,128,0,128,128,128);
+ g.addColorStop(0,'rgba(255,190,110,0.55)');g.addColorStop(0.4,'rgba(255,140,60,0.18)');g.addColorStop(1,'rgba(0,0,0,0)');
+ x.fillStyle=g;x.fillRect(0,0,256,256);return new THREE.CanvasTexture(c);})();
+const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+glow.scale.setScalar(30);hole.add(glow);
 
-<footer>
-  <span id="fps">60 FPS</span>
-  <label class="quality">Quality
-    <select id="quality">
-      <option value="1">HD</option>
-      <option value="1.5" selected>Ultra</option>
-      <option value="2">4K-ready</option>
-    </select>
-  </label>
-</footer>
+/* ---- two planets, Doomsday-style collision, looping ---- */
+function planetTexture(base,lands,ice){
+ const c=document.createElement('canvas');c.width=1024;c.height=512;const x=c.getContext('2d');
+ const g=x.createLinearGradient(0,0,0,512);
+ g.addColorStop(0,ice);g.addColorStop(0.16,base);g.addColorStop(0.84,base);g.addColorStop(1,ice);
+ x.fillStyle=g;x.fillRect(0,0,1024,512);
+ for(let i=0;i<5200;i++){const px=Math.random()*1024,py=55+Math.random()*402,r=3+Math.random()*40;
+  x.fillStyle=lands[(Math.random()*lands.length)|0];x.globalAlpha=0.10+Math.random()*0.45;
+  x.beginPath();x.ellipse(px,py,r,r*(0.3+Math.random()*0.6),Math.random()*3,0,7);x.fill();}
+ x.globalAlpha=0.20;x.fillStyle='#fff';
+ for(let i=0;i<500;i++){const px=Math.random()*1024,py=Math.random()*512,r=8+Math.random()*55;
+  x.beginPath();x.ellipse(px,py,r,r*0.2,0,0,7);x.fill();}
+ x.globalAlpha=1;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+function makePlanet(tex,radius,atmo){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(radius,72,72),
+  new THREE.MeshStandardMaterial({map:tex,roughness:0.9,metalness:0.02}));
+ const a=new THREE.Mesh(new THREE.SphereGeometry(radius*1.08,72,72),
+  new THREE.ShaderMaterial({transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.BackSide,
+   uniforms:{uC:{value:new THREE.Color(atmo)}},
+   vertexShader:`varying vec3 vN;void main(){vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`uniform vec3 uC;varying vec3 vN;
+    void main(){float i=pow(0.72-dot(vN,vec3(0,0,1.)),2.6);gl_FragColor=vec4(uC,1.)*i*1.6;}`}));
+ m.add(a);return m;
+}
+const planetA=makePlanet(planetTexture('#123f7d',['#2e7d4f','#b8a878','#1c5c38','#6d7a4a'],'#eaf6ff'),1.7,0x3d8bff);
+const planetB=makePlanet(planetTexture('#6e2410',['#c25a1e','#451708','#e0954a','#2e0f05'],'#ffd9b0'),1.35,0xff7a3c);
+scene.add(planetA,planetB);
+scene.add(new THREE.AmbientLight(0x223355,1.1));
+const sun=new THREE.DirectionalLight(0xfff1da,3.4);sun.position.set(20,9,14);scene.add(sun);
+const diskLight=new THREE.PointLight(0xff9a4d,900,80,1.9);scene.add(diskLight);
+const flash=new THREE.PointLight(0xffd9a8,0,90,1.7);scene.add(flash);
 
-<div id="loader"><div class="ring"></div><p>Building worlds…</p></div>
-<script type="module" src="app.js"></script>
-</body>
-</html>
+/* debris */
+const DN=3200,dPos=new Float32Array(DN*3),dVel=new Float32Array(DN*3);
+const dGeo=new THREE.BufferGeometry();dGeo.setAttribute('position',new THREE.BufferAttribute(dPos,3));
+const debris=new THREE.Points(dGeo,new THREE.PointsMaterial({color:0xffc088,size:0.13,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+scene.add(debris);
+function seedDebris(o){for(let i=0;i<DN;i++){dPos.set([o.x,o.y,o.z],i*3);
+ const th=Math.random()*7,ph=Math.acos(2*Math.random()-1),sp=1.5+Math.pow(Math.random(),2)*9;
+ dVel.set([sp*Math.sin(ph)*Math.cos(th),sp*Math.cos(ph)*0.5,sp*Math.sin(ph)*Math.sin(th)],i*3);}
+ dGeo.attributes.position.needsUpdate=true;}
+
+/* orbit controls (drag + wheel) */
+let theta=0.35,phi=1.18,dist=34,tTheta=theta,tPhi=phi,tDist=dist,drag=false,px=0,py=0;
+addEventListener('pointerdown',e=>{drag=true;px=e.clientX;py=e.clientY;});
+addEventListener('pointermove',e=>{if(!drag)return;
+ tTheta-=(e.clientX-px)*0.005;tPhi=THREE.MathUtils.clamp(tPhi-(e.clientY-py)*0.005,0.35,1.5);px=e.clientX;py=e.clientY;});
+addEventListener('pointerup',()=>drag=false);
+addEventListener('wheel',e=>{tDist=THREE.MathUtils.clamp(tDist+e.deltaY*0.03,16,60);},{passive:true});
+
+const clock=new THREE.Clock();let ct=0,exploded=false;
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),0.05),t=clock.elapsedTime;
+ diskUniforms.uTime.value=t;
+ if(!drag)tTheta+=dt*0.02;
+ theta+=(tTheta-theta)*0.06;phi+=(tPhi-phi)*0.06;dist+=(tDist-dist)*0.06;
+ camera.position.set(dist*Math.sin(phi)*Math.sin(theta),dist*Math.cos(phi),dist*Math.sin(phi)*Math.cos(theta));
+ camera.lookAt(0,0,0);
+ hole.rotation.y=Math.sin(t*0.05)*0.08;
+
+ /* 18s loop: spiral in around the hole, collide, debris, reform */
+ ct=(ct+dt)%18;
+ if(ct<10){
+   const k=Math.pow(ct/10,2.2), ang=0.6+ct*(0.5+k*1.35);
+   const rA=THREE.MathUtils.lerp(16,4.6,k), rB=THREE.MathUtils.lerp(18,4.9,k);
+   planetA.position.set(Math.cos(ang)*rA,2.6+Math.sin(ct*0.6)*(1-k)*2,Math.sin(ang)*rA);
+   planetB.position.set(Math.cos(ang+Math.PI)*rB,3.1+Math.cos(ct*0.55)*(1-k)*2,Math.sin(ang+Math.PI)*rB);
+   planetA.visible=planetB.visible=true;
+   planetA.scale.setScalar(1);planetB.scale.setScalar(1);
+   debris.material.opacity=Math.max(0,debris.material.opacity-dt);
+   flash.intensity=Math.max(0,flash.intensity-dt*1600);
+   exploded=false;
+ }else if(ct<14.5){
+   if(!exploded){exploded=true;
+     const mid=planetA.position.clone().add(planetB.position).multiplyScalar(0.5);
+     seedDebris(mid);flash.position.copy(mid);flash.intensity=2600;
+     planetA.visible=planetB.visible=false;debris.material.opacity=1;}
+   for(let i=0;i<DN;i++){const j=i*3;
+     const x=dPos[j],y=dPos[j+1],z=dPos[j+2],d2=x*x+y*y+z*z+5,pull=30/d2;
+     dVel[j]-=x*pull*dt;dVel[j+1]-=y*pull*dt;dVel[j+2]-=z*pull*dt;
+     dPos[j]+=dVel[j]*dt;dPos[j+1]+=dVel[j+1]*dt;dPos[j+2]+=dVel[j+2]*dt;}
+   dGeo.attributes.position.needsUpdate=true;
+   debris.material.opacity=Math.max(0,1-(ct-10)/4.5);
+   flash.intensity=Math.max(0,flash.intensity-dt*1300);
+ }else{
+   const k=(ct-14.5)/3.5;
+   planetA.visible=planetB.visible=true;
+   planetA.scale.setScalar(0.15+0.85*k);planetB.scale.setScalar(0.15+0.85*k);
+   planetA.position.set(Math.cos(0.6)*16,2.6,Math.sin(0.6)*16);
+   planetB.position.set(Math.cos(0.6+Math.PI)*18,3.1,Math.sin(0.6+Math.PI)*18);
+   debris.material.opacity=0;
+ }
+ planetA.rotation.y+=dt*0.22;planetB.rotation.y-=dt*0.3;
+ renderer.render(scene,camera);
+}
+animate();
+</script></body></html>
