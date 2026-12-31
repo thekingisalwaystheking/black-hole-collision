@@ -48,13 +48,13 @@
             </div>
             <p class="sim-fail" id="simFail" hidden>This simulation needs WebGL2. Try a recent Chrome, Edge, Firefox or Safari on a computer.</p>
         </main>
-        <script type="module" src="./app.js"></script>
+        <script type="module" src="./app.js?v=3"></script>
         <script>
         // no start page: straight to the black hole, free flight
         addEventListener('load',()=>setTimeout(()=>{
           const b=document.querySelector('[data-start="free"]'); if(b) b.click();
         },400));
         </script>
-        <script src="./planets.js"></script>
+        <script src="./planets.js?v=3"></script>
     </body>
 </html>
