@@ -7,7 +7,7 @@ const cv=document.getElementById('sky2'),ctx=cv.getContext('2d');
 let W,H;function rs(){W=cv.width=innerWidth*Math.min(devicePixelRatio||1,2);
  H=cv.height=innerHeight*Math.min(devicePixelRatio||1,2);}addEventListener('resize',rs);rs();
 function makePlanet(base,land,cloud,seed){
-  const c=document.createElement('canvas');c.width=c.height=512;
+  const c=document.createElement('canvas');c.width=c.height=1024;
   const x=c.getContext('2d');
   const g=x.createRadialGradient(190,190,40,256,256,256);
   g.addColorStop(0,base[0]);g.addColorStop(1,base[1]);
@@ -25,6 +25,18 @@ function makePlanet(base,land,cloud,seed){
   x.restore();x.globalAlpha=1;return c;
 }
 /* world units = M (same as camera). Orbit radii far outside the disk. */
+const SUN_TEX=(()=>{const c=document.createElement('canvas');c.width=c.height=1024;
+ const x=c.getContext('2d');const g=x.createRadialGradient(256,256,20,256,256,256);
+ g.addColorStop(0,'#fffbe8');g.addColorStop(0.55,'#ffd977');g.addColorStop(0.85,'#ff9a2e');g.addColorStop(1,'#e85d04');
+ x.fillStyle=g;x.fillRect(0,0,512,512);
+ let sd=99;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647;};
+ for(let i=0;i<2600;i++){const a=rnd()*7,rr=Math.sqrt(rnd())*250;
+   x.fillStyle=rnd()>0.5?'rgba(255,255,230,0.20)':'rgba(210,90,10,0.20)';
+   x.beginPath();x.arc(256+Math.cos(a)*rr,256+Math.sin(a)*rr,2+rnd()*9,0,7);x.fill();}
+ for(let i=0;i<26;i++){const a=rnd()*7,rr=Math.sqrt(rnd())*210;
+   x.fillStyle='rgba(120,45,5,0.35)';x.beginPath();
+   x.ellipse(256+Math.cos(a)*rr,256+Math.sin(a)*rr,5+rnd()*16,3+rnd()*8,rnd()*3,0,7);x.fill();}
+ return c;})();
 const PLANETS=[
  {img:makePlanet(['#3d7bd6','#0b2a5e'],'#2e7d4f','#ffffff',12345),period:365.25,phase:2.768,orbit:210,radius:6, incl:0.10},
  {img:makePlanet(['#d98a4a','#6e2f10'],'#a85a28','#ffd9b0',777),  period:686.98,phase:1.691,orbit:300,radius:5,incl:-0.06},
@@ -50,18 +62,38 @@ function frame(){
   const sunPos=[Math.cos(sunAng)*1200,Math.sin(sunAng)*1200,260];
   const hole=project(cam,[0,0,0]);
   const holeDist=Math.hypot(...cam.pos);
-  const occluded=(pr)=>hole&&pr.dist>holeDist&&
-    Math.hypot(pr.sx-hole.sx,pr.sy-hole.sy)<(14/pr.z)/pr.tanY*H/2;
+  const occluded=(pr)=>{ if(!hole||pr.dist<=holeDist) return false;
+    const diskPx=(27/holeDist)/hole.tanY*H/2;           // accretion disk angular radius
+    const dx=Math.abs(pr.sx-hole.sx), dy=Math.abs(pr.sy-hole.sy);
+    return dx<diskPx && dy<diskPx*0.42; };              // behind disk plane/shadow: hidden
 
   /* sun (3D, far away) */
   const sp=project(cam,sunPos);
   if(sp&&!occluded(sp)){
     const r=Math.max(6,(16/sp.z)/sp.tanY*H/2);
-    const g=ctx.createRadialGradient(sp.sx,sp.sy,0,sp.sx,sp.sy,r*7);
-    g.addColorStop(0,'rgba(255,246,220,0.95)');g.addColorStop(0.14,'rgba(255,214,150,0.5)');
-    g.addColorStop(1,'rgba(255,190,110,0)');
-    ctx.fillStyle=g;ctx.fillRect(sp.sx-r*7,sp.sy-r*7,r*14,r*14);
-    ctx.fillStyle='#fffdf2';ctx.beginPath();ctx.arc(sp.sx,sp.sy,r,0,7);ctx.fill();
+    const t=performance.now()/1000;
+    /* corona: layered glow + rotating streamer rays */
+    const g=ctx.createRadialGradient(sp.sx,sp.sy,0,sp.sx,sp.sy,r*8);
+    g.addColorStop(0,'rgba(255,240,205,0.95)');g.addColorStop(0.13,'rgba(255,205,130,0.55)');
+    g.addColorStop(0.35,'rgba(255,160,70,0.18)');g.addColorStop(1,'rgba(255,140,50,0)');
+    ctx.fillStyle=g;ctx.fillRect(sp.sx-r*8,sp.sy-r*8,r*16,r*16);
+    ctx.save();ctx.translate(sp.sx,sp.sy);ctx.rotate(t*0.01);
+    for(let i=0;i<28;i++){const a=i/28*Math.PI*2+Math.sin(t*0.3+i)*0.05;
+      const len=r*(2.2+1.6*Math.abs(Math.sin(i*7.3+t*0.22)));
+      const rg=ctx.createLinearGradient(0,0,Math.cos(a)*len,Math.sin(a)*len);
+      rg.addColorStop(0,'rgba(255,215,150,0.35)');rg.addColorStop(1,'rgba(255,160,70,0)');
+      ctx.strokeStyle=rg;ctx.lineWidth=Math.max(1,r*0.05);
+      ctx.beginPath();ctx.moveTo(Math.cos(a)*r*0.9,Math.sin(a)*r*0.9);
+      ctx.lineTo(Math.cos(a)*len,Math.sin(a)*len);ctx.stroke();}
+    ctx.restore();
+    /* granulated fiery surface (pre-rendered, slowly rotating) */
+    ctx.save();ctx.beginPath();ctx.arc(sp.sx,sp.sy,r,0,7);ctx.clip();
+    ctx.drawImage(SUN_TEX,sp.sx-r,sp.sy-r,r*2,r*2);
+    const limb=ctx.createRadialGradient(sp.sx,sp.sy,r*0.55,sp.sx,sp.sy,r);
+    limb.addColorStop(0,'rgba(255,255,240,0.25)');limb.addColorStop(0.8,'rgba(255,170,60,0.05)');
+    limb.addColorStop(1,'rgba(200,80,10,0.55)');
+    ctx.fillStyle=limb;ctx.fillRect(sp.sx-r,sp.sy-r,r*2,r*2);
+    ctx.restore();
   }
   const epochDays=Date.now()/86400000;
   const bodies=PLANETS.map(p=>{
