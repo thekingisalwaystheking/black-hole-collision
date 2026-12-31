@@ -1175,6 +1175,7 @@ function frame(now) {
   const tanY = Math.tan(state.fovY / 2), tanX = tanY * w / h;
   const key = [...state.pos, ...state.vel, state.yaw, state.pitch, state.spin, w, h].join();
   const cam = cameraFrame();
+  window.__gargCam={pos:[...state.pos],yaw:state.yaw,pitch:state.pitch,fovY:state.fovY,axes:lookAxes()};
   shadeCam = { cam, tan: [tanX, tanY] };
 
   let skyPass = state.sky !== lastSky || mwVersion !== lastMw;
