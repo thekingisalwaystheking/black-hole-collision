@@ -3,23 +3,23 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Gargantua: a real black hole in your browser</title>
+        <title>Gargantua</title>
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700&display=swap">
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
         <link rel="stylesheet" href="style.css">
         <meta name="description" content="Fly to and into a spinning black hole inspired by Interstellar, rendered live from the equations of general relativity.">
-        <meta name="author" content="Wajahat Ali">
+        
     </head>
     <body class="tool-page gargantua-page">
 
         <main class="tool gargantua">
+            <canvas id="sky2" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3"></canvas>
             <canvas id="sim" aria-label="Live simulation of a black hole and its accretion disk"></canvas>
             <div class="sim-hud">
                 <strong>Gargantua</strong><br>
                 <span id="hud">starting…</span><br>
                 <span id="simKeys">W / S or ↑ / ↓ fly · A / D strafe · Q / E down / up · Shift faster · drag or ← / → to look · wheel to fly · C grid sky · R reset</span><br>
-                <span class="sim-credit">Milky Way: NASA/Goddard Space Flight Center Scientific Visualization Studio, Gaia DR2: ESA/Gaia/DPAC · Black hole sound: NASA</span>
             </div>
             <p class="sim-tip" id="simTip" hidden>Running without your graphics card, so it's set to a lighter mode. For full quality,
                 turn on <strong>Use graphics acceleration when available</strong> (Chrome / Edge: Settings → System) and restart the browser.</p>
@@ -31,7 +31,7 @@
                 <button type="button" data-hold="fwd" aria-label="Fly forward (hold)"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
             </div>
             <button type="button" class="sim-mute" id="simMute" hidden aria-pressed="false" aria-label="Mute sound"><i class="bi bi-volume-up" aria-hidden="true"></i></button>
-            <div class="sim-start" id="simStart">
+            <div class="sim-start" id="simStart" style="display:none">
                 <div class="sim-start-box">
                     <h1>Gargantua</h1>
                     <p>The black hole from Interstellar, computed live from Einstein’s equations: every pixel is a ray of light traced through curved spacetime.</p>
@@ -46,5 +46,12 @@
             <p class="sim-fail" id="simFail" hidden>This simulation needs WebGL2. Try a recent Chrome, Edge, Firefox or Safari on a computer.</p>
         </main>
         <script type="module" src="./app.js"></script>
+        <script>
+        // no start page: straight to the black hole, free flight
+        addEventListener('load',()=>setTimeout(()=>{
+          const b=document.querySelector('[data-start="free"]'); if(b) b.click();
+        },400));
+        </script>
+        <script src="./planets.js"></script>
     </body>
 </html>
