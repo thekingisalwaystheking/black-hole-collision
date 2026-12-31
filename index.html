@@ -10,7 +10,12 @@
         <link rel="stylesheet" href="style.css">
         <meta name="description" content="Fly to and into a spinning black hole inspired by Interstellar, rendered live from the equations of general relativity.">
         
-    </head>
+    <style>
+.sim-hud{font-size:13px!important;line-height:1.65!important;color:rgba(255,244,225,.92)!important;
+ text-shadow:0 1px 8px #000,0 0 2px #000;max-width:min(92vw,560px)}
+.sim-touch button,.sim-mute{width:52px!important;height:52px!important;font-size:20px!important;
+ background:rgba(10,10,20,.65)!important;border:1px solid rgba(255,255,255,.35)!important;color:#fff!important}
+</style></head>
     <body class="tool-page gargantua-page">
 
         <main class="tool gargantua">
@@ -25,12 +30,12 @@
                 turn on <strong>Use graphics acceleration when available</strong> (Chrome / Edge: Settings → System) and restart the browser.</p>
             <div class="sim-card" id="simCard" role="status" aria-live="polite"></div>
             <div class="sim-touch" id="simTouch" hidden>
-                <button type="button" id="touchBack" aria-label="Back to the start screen"><i class="bi bi-arrow-left" aria-hidden="true"></i></button>
-                <button type="button" id="touchPause" aria-label="Pause"><i class="bi bi-pause-fill" aria-hidden="true"></i></button>
-                <button type="button" data-hold="back" aria-label="Fly back (hold)"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
-                <button type="button" data-hold="fwd" aria-label="Fly forward (hold)"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
+                <button type="button" id="touchBack" aria-label="Reset view" title="Reset view"><i class="bi bi-arrow-left" aria-hidden="true"></i></button>
+                <button type="button" id="touchPause" aria-label="Pause" title="Pause"><i class="bi bi-pause-fill" aria-hidden="true"></i></button>
+                <button type="button" data-hold="back" aria-label="Fly back (hold)" title="Fly back"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                <button type="button" data-hold="fwd" aria-label="Fly forward (hold)" title="Fly forward"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
             </div>
-            <button type="button" class="sim-mute" id="simMute" hidden aria-pressed="false" aria-label="Mute sound"><i class="bi bi-volume-up" aria-hidden="true"></i></button>
+            <button type="button" class="sim-mute" id="simMute" hidden aria-pressed="false" aria-label="Mute sound" title="Sound on/off"><i class="bi bi-volume-up" aria-hidden="true"></i></button>
             <div class="sim-start" id="simStart" style="display:none">
                 <div class="sim-start-box">
                     <h1>Gargantua</h1>
@@ -39,8 +44,6 @@
                         <button type="button" data-start="trip">Take the trip<small>under 2 minutes, with notes</small></button>
                         <button type="button" data-start="free">Fly yourself<small>keyboard, mouse or touch</small></button>
                     </div>
-                    <a class="sim-how" href="wormhole/">The wormhole</a>
-                    <a class="sim-how" href="https://dablewcodes.site/tools/gargantua/how-it-works/">How it works</a>
                 </div>
             </div>
             <p class="sim-fail" id="simFail" hidden>This simulation needs WebGL2. Try a recent Chrome, Edge, Firefox or Safari on a computer.</p>
