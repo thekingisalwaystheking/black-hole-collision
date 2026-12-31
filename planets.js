@@ -9,18 +9,18 @@ let W,H;function rs(){W=cv.width=innerWidth*Math.min(devicePixelRatio||1,2);
 function makePlanet(base,land,cloud,seed){
   const c=document.createElement('canvas');c.width=c.height=1024;
   const x=c.getContext('2d');
-  const g=x.createRadialGradient(190,190,40,256,256,256);
+  const g=x.createRadialGradient(380,380,80,512,512,512);
   g.addColorStop(0,base[0]);g.addColorStop(1,base[1]);
-  x.fillStyle=g;x.beginPath();x.arc(256,256,256,0,7);x.fill();
-  x.save();x.beginPath();x.arc(256,256,256,0,7);x.clip();
+  x.fillStyle=g;x.beginPath();x.arc(512,512,512,0,7);x.fill();
+  x.save();x.beginPath();x.arc(512,512,512,0,7);x.clip();
   let s=seed;const rnd=()=>{s=(s*16807)%2147483647;return s/2147483647;};
   x.fillStyle=land;
   for(let i=0;i<46;i++){const a=rnd()*7,r=Math.sqrt(rnd())*220;
-    x.beginPath();x.ellipse(256+Math.cos(a)*r,256+Math.sin(a)*r,18+rnd()*70,12+rnd()*44,rnd()*3,0,7);
+    x.beginPath();x.ellipse(512+Math.cos(a)*r*2,512+Math.sin(a)*r*2,36+rnd()*140,24+rnd()*88,rnd()*3,0,7);
     x.globalAlpha=0.55+rnd()*0.4;x.fill();}
   x.fillStyle=cloud;
   for(let i=0;i<70;i++){const a=rnd()*7,r=Math.sqrt(rnd())*240;
-    x.beginPath();x.ellipse(256+Math.cos(a)*r,256+Math.sin(a)*r,26+rnd()*80,6+rnd()*16,rnd()*0.6-0.3,0,7);
+    x.beginPath();x.ellipse(512+Math.cos(a)*r*2,512+Math.sin(a)*r*2,52+rnd()*160,12+rnd()*32,rnd()*0.6-0.3,0,7);
     x.globalAlpha=0.10+rnd()*0.25;x.fill();}
   x.restore();x.globalAlpha=1;return c;
 }
